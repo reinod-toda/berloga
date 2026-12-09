@@ -129,23 +129,41 @@
       return `<figure class="ph"><img src="photos/${p}.jpg" alt="${f.name}: ${cap}" loading="lazy" width="720" height="1150"><figcaption>${cap}</figcaption></figure>`;
     }).join('');
   };
+  // on touch screens the page under the dialog is pinned, so a swipe scrolls the dialog and never the page
+  const touch = window.matchMedia('(pointer: coarse), (max-width: 40rem)');
+  const root = document.documentElement;
+  let lockY = 0;
+  const lockPage = () => {
+    if (!touch.matches || root.classList.contains('sheet-open')) return;
+    lockY = window.scrollY;
+    document.body.style.top = `-${lockY}px`;
+    root.classList.add('sheet-open');
+  };
+  const unlockPage = () => {
+    if (!root.classList.contains('sheet-open')) return;
+    root.classList.remove('sheet-open');
+    document.body.style.top = '';
+    window.scrollTo({ top: lockY, behavior: 'instant' });
+  };
   const openSheet = (id) => {
     const f = FLATS[id]; if (!f) return;
     sheetUnit = id;
     fillSheet(id);
     sheetVideo.poster = f.poster;
     sheetVideo.src = f.video;
+    lockPage();
     if (typeof sheet.showModal === 'function') sheet.showModal(); else sheet.setAttribute('open', '');
+    sheet.scrollTop = 0;
     sheetVideo.muted = true;
     sheetVideo.play().catch(() => {});
   };
-  const closeSheet = () => { sheetVideo.pause(); if (sheet.open) sheet.close(); };
+  const closeSheet = () => { sheetVideo.pause(); unlockPage(); if (sheet.open) sheet.close(); };
   document.addEventListener('click', (e) => {
     const o = e.target.closest('[data-open]');
     if (o) openSheet(o.dataset.open);
   });
   $('#sheet-close').addEventListener('click', closeSheet);
-  sheet.addEventListener('close', () => sheetVideo.pause());
+  sheet.addEventListener('close', () => { sheetVideo.pause(); unlockPage(); });
   sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
   $('#sheet-book').addEventListener('click', () => { unitSel.value = sheetUnit; updateTotal(); closeSheet(); });
 
@@ -160,6 +178,44 @@
   }
   updateTotal();
 
+  // ---------- phone: +998 is already in the field, the guest starts with the operator code ----------
+  const phoneIn = $('#b-phone');
+  const CODE = '+998 ';
+  const phoneDigits = () => phoneIn.value.replace(/\D/g, '');
+  const formatPhone = (raw) => {
+    const lastPlus = raw.lastIndexOf('+');
+    if (lastPlus > 0) raw = raw.slice(lastPlus);          // a full number pasted after the code
+    const plus = raw.trim().startsWith('+');
+    let d = raw.replace(/\D/g, '');
+    if (d.startsWith('998998')) d = d.slice(3);           // the code typed or pasted twice
+    if (!plus && d && !d.startsWith('998')) d = `998${d}`; // a local number: the code goes in front
+    if (!d) return plus ? '+' : CODE;
+    if (!d.startsWith('998')) return `+${d.slice(0, 15)}`; // another country: kept as typed
+    const r = d.slice(3, 12);
+    const parts = [r.slice(0, 2), r.slice(2, 5), r.slice(5, 7), r.slice(7, 9)].filter(Boolean);
+    return parts.length ? `${CODE}${parts.join(' ')}` : CODE;
+  };
+  phoneIn.addEventListener('input', (e) => {
+    const raw = phoneIn.value;
+    // let a guest from abroad erase +998 and type their own code
+    if (e.inputType && e.inputType.startsWith('delete') && '+998'.startsWith(raw.replace(/\s/g, '')) && raw.trim() !== '+998') return;
+    const atEnd = phoneIn.selectionStart === raw.length;
+    const before = raw.slice(0, phoneIn.selectionStart).replace(/\D/g, '').length;
+    const next = formatPhone(raw);
+    if (next === raw) return;
+    phoneIn.value = next;
+    let pos = next.length;
+    if (!atEnd) { let seen = 0; pos = 0; while (pos < next.length && seen < before) { if (/\d/.test(next[pos])) seen++; pos++; } }
+    phoneIn.setSelectionRange(pos, pos);
+  });
+  const fillCode = () => { if (!phoneIn.value.replace(/[\s+]/g, '') || '+998'.startsWith(phoneIn.value.replace(/\s/g, ''))) phoneIn.value = CODE; };
+  phoneIn.addEventListener('focus', () => {
+    fillCode();
+    requestAnimationFrame(() => { if (phoneIn.value === CODE) phoneIn.setSelectionRange(CODE.length, CODE.length); });
+  });
+  phoneIn.addEventListener('blur', fillCode);
+  const phoneOk = () => { const d = phoneDigits(); return d.startsWith('998') ? d.length === 12 : d.length >= 9; };
+
   const form = $('#booking');
   const formNote = $('#form-note');
   let noteKey = 'note.default';
@@ -173,7 +229,7 @@
     if (!$('#b-in').value) bad.push($('#b-in'));
     if (!$('#b-out').value || $('#b-out').value <= $('#b-in').value) bad.push($('#b-out'));
     if ($('#b-name').value.trim().length < 2) bad.push($('#b-name'));
-    if ($('#b-phone').value.replace(/\D/g, '').length < 9) bad.push($('#b-phone'));
+    if (!phoneOk()) bad.push($('#b-phone'));
     if (bad.length) {
       bad.forEach((el) => el.setAttribute('aria-invalid', 'true'));
       formNote.dataset.state = 'error';

@@ -195,9 +195,9 @@
       en: 'A chat with @brokapart opens with your request already written.',
     },
     'err.phone': {
-      ru: 'Проверьте телефон: нужно не меньше 9 цифр.',
-      uz: 'Telefon raqamini tekshiring: kamida 9 ta raqam bo‘lishi kerak.',
-      en: 'Check the phone number: it needs at least 9 digits.',
+      ru: 'Проверьте номер: после +998 нужно 9 цифр.',
+      uz: 'Raqamni tekshiring: +998 dan keyin 9 ta raqam bo‘lishi kerak.',
+      en: 'Check the number: it needs 9 digits after +998.',
     },
     'err.fields': {
       ru: 'Заполните отмеченные поля, чтобы отправить заявку.',
